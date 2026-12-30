@@ -345,7 +345,7 @@ export function makeCore(M) {
   /* ---------- the marker ---------- */
   function build(d, art) {
     const issues = [], say = (text, fix, label, soft) => issues.push({ text, fix, label, soft });
-    let P = []; const T = d.thick, C = d.colors, magOn = d.magnet !== 'none', magT = magOn ? d.magT + (d.magnet === 'sealed' ? .15 : .1) : 0, floor = d.magnet === 'sealed' ? .4 : 0;
+    let P = []; const T = d.thick, C = d.colors, magOn = d.magnet !== 'none' && d.stem === 'none', magT = magOn ? d.magT + (d.magnet === 'sealed' ? .15 : .1) : 0, floor = d.magnet === 'sealed' ? .4 : 0;
     const modelLayer = d.shape === 'model' ? d.layers.find(l => l.type === 'model' && art[l.id]?.kind === 'solid') : null;
     let O, top = T, model = null;
     if (modelLayer) { const b = solidOf(modelLayer, art[modelLayer.id]).translate([0, 0, -(modelLayer.sink || 0)]).trimByPlane([0, 0, 1], 0); model = b; O = filled(b.project()); top = b.boundingBox().max[2]; }
@@ -454,7 +454,6 @@ export function makeCore(M) {
       const n = d.stem === 'one' ? 1 : 3, L = d.stemL, r = d.stemD / 2, at = n === 1 ? [[0, 0]] : polarPts(3, Math.max(4, d.size * .24)), tip = Math.min(L * .6, r * 3.2);
       const one = Manifold.cylinder(L - tip + .6, r, r, 32).translate([0, 0, -(L - tip)]).add(Manifold.cylinder(tip, .35, r, 32).translate([0, 0, -L])).add(Manifold.cylinder(1, r, r + 1, 32).translate([0, 0, -1]));
       const s = uni(at.map(([x, y]) => one.translate([x, y, 0]))); const b = P.find(p => p.id === 'base'); if (b) b.m = b.m.add(s);
-      if (magOn && n === 1) say('One spike and a magnet both want the middle.', { stem: 'three' }, 'Use three spikes');
       say('Spikes point down, so print this face down or with supports. A flat top prints best.', null, null, true);
     }
 
@@ -463,7 +462,7 @@ export function makeCore(M) {
     const dims = [0, 1, 2].map(a => r1(hi[a] - lo[a])), b = P.find(p => p.id === 'base');
     if (P.length && d.layers.some(l => l.mode === 'cut' && !l.hidden)) { const n = uni(P.map(p => p.m)).decompose().filter(m => m.volume() > .3).length; if (n > 1) say('The cut-out leaves loose pieces that will drop out, like the middle of an O.', null, null); }
 
-    const holder = d.holder !== 'none' && !model ? carrier(d, plainO, T, C) : [];
+    const holder = d.holder !== 'none' && !model && d.stem === 'none' ? carrier(d, plainO, T, C) : [];
     const res = { parts, holder, dims, issues, magnet, pause, top, T, base: { lo, hi }, volume: parts.reduce((a, p) => a + p.volume, 0), hvol: holder.reduce((a, p) => a + p.volume, 0) };
     sweep(Object.values(art).map(a => a?.solid).filter(Boolean)); return res;
   }

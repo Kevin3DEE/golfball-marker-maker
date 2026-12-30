@@ -551,7 +551,9 @@ export function makeCore(M) {
   function stencil(s, art) {
     const issues = [], say = (text, fix, label, soft) => issues.push({ text, fix, label, soft }), Ri = BALL + s.fit, Ro = Ri + s.thick, zp = BALL - 2 * BALL * s.cover / 100, reach = BALL * Math.acos(Math.max(-1, Math.min(1, zp / BALL))), sq2 = (w, h, x = 0, y = 0) => CrossSection.square([w, h], true).translate([x, y]);
     const rimR = Math.sqrt(Ro * Ro - (zp > 0 ? zp * zp : 0)) + 1;
-    let shell = Manifold.sphere(Ro, 144).add(Manifold.cylinder(3, rimR, rimR - .6, 144).translate([0, 0, zp])).subtract(Manifold.sphere(Ri, 160)).trimByPlane([0, 0, 1], zp).trimByPlane([0, 0, -1], -(Ri + Math.min(1, s.thick)));
+    // Printed like a bowl, so the outside follows the ball down to 45°, then runs straight to a flat base: nothing hangs, so no supports.
+    const flatZ = Ri + Math.min(1, s.thick), t45 = Ro * Math.SQRT1_2, shoulder = Manifold.cylinder(flatZ - t45, t45, t45 - (flatZ - t45), 144).translate([0, 0, t45]);
+    let shell = Manifold.sphere(Ro, 144).add(shoulder).add(Manifold.cylinder(1.6, rimR, rimR, 144).translate([0, 0, zp])).add(Manifold.cylinder(3, rimR, rimR - 3, 144).translate([0, 0, zp + 1.6])).subtract(Manifold.sphere(Ri, 160)).trimByPlane([0, 0, 1], zp).trimByPlane([0, 0, -1], -flatZ);
     const flat = [], zones = [];
     const place2 = (a, k, x, y, rot) => { let c = cs(a.outline); if (a.unit !== 'mm') { const q = k / Math.max(a.w, a.h); c = c.translate([-a.w / 2, -a.h / 2]).scale([q, q]); } return (rot ? c.rotate(rot) : c).translate([x, y]).simplify(.01); };
     const add = (a, k, x, y, rot, name) => { if (!a || a.kind !== 'flat') return; const raw = place2(a, k, x, y, rot), b = raw.bounds(), far = Math.max(...raw.toPolygons().flat().map(v => Math.hypot(v[0], v[1]))); if (far > reach - 3.2) say(`${name} runs too close to the edge of the stencil. Make it smaller or move it in.`, null); const c = linked(raw, 1).intersect(circ(reach - 2.6)); flat.push([c, false]); zones.push(sq2(b.max[0] - b.min[0] + 3.2, b.max[1] - b.min[1] + 3.2, (b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2)); };
@@ -569,6 +571,9 @@ export function makeCore(M) {
     if (cuts.length) { shell = shell.subtract(uni(cuts.map(([c, tall]) => onBall(c, Ri - 2, Ro + 3, tall)))); ink = uni(cuts.map(([c, tall]) => onBall(c, BALL - .5, BALL + .05, tall))); } else say('Add some text, a picture or a line to cut into the stencil.', null, null, true);
     if (s.notch) for (let k = 0; k < 4; k++) shell = shell.subtract(Manifold.cylinder(12, .9, .9, 4).rotate([0, 90, 0]).translate([Ri - 3, 0, zp]).rotate([0, 0, k * 90]));
     const bits = shell.decompose().sort((a, b) => b.volume() - a.volume()); if (bits.slice(1).some(b => b.volume() > .4)) say('Part of the stencil is cut off from the rest and would fall out. Turn on the links, shorten the lines or spread things apart.', s.links ? { st: { lineL: Math.max(30, s.lineL - 15) } } : { st: { links: true } }, s.links ? 'Shorten the lines' : 'Turn on links');
+    // Look for bits that would start printing in mid-air: go up through the print and check that each piece of a layer touches the one below
+    let air = false; for (let z = flatZ - .15, prev = null; z > zp + 1 && !air; z -= .3) { const now = shell.slice(z); if (prev) air = now.decompose().some(c => c.area() > .15 && c.intersect(prev).area() < .01); prev = now; }
+    if (air && !issues.length) say('A small part of this one starts printing in mid-air. Move things closer to the middle, or turn on supports for the stencil.', null, null, true);
     shell = bits[0]; const b = shell.boundingBox(), parts = [{ id: 'stencil', name: 'Ball stencil', color: s.colour, ...mesh(shell) }]; if (ink) parts.push({ id: 'ink', name: 'Ink', color: s.ink, ...mesh(ink) });
     const res = { onBall: true, parts, holder: [], dims: [0, 1, 2].map(a => r1(b.max[a] - b.min[a])), issues, magnet: null, pause: 0, T: 3, top: 3, base: { lo: [-24, -24, -BALL], hi: [24, 24, BALL] }, volume: parts[0].volume, hvol: 0 }; sweep([]); return res;
   }

@@ -469,7 +469,7 @@ export function makeCore(M) {
     if (P.length && d.layers.some(l => l.mode === 'cut' && !l.hidden)) { const n = uni(P.map(p => p.m)).decompose().filter(m => m.volume() > .3).length; if (n > 1) say('The cut-out leaves loose pieces that will drop out, like the middle of an O.', null, null); }
 
     const holder = d.holder !== 'none' && !model ? carrier(d, plainO, T, C, say, d.loop ? grow(O, .3) : null, T + rimH, e, pins, shell) : [];
-    const res = { parts, holder, dims, issues, magnet, pause, top, T, base: { lo, hi }, volume: parts.reduce((a, p) => a + p.volume, 0), hvol: holder.reduce((a, p) => a + p.volume, 0) };
+    const res = { parts, holder, dims, issues, magnet, magnet2: !!magnet && holder.length > 0 && !snaps(d), pause, top, T, base: { lo, hi }, volume: parts.reduce((a, p) => a + p.volume, 0), hvol: holder.reduce((a, p) => a + p.volume, 0) };
     sweep(Object.values(art).map(a => a?.solid).filter(Boolean)); return res;
   }
   const polarPts = (n, r) => Array.from({ length: n }, (_, i) => { const a = Math.PI / 2 + i * 2 * Math.PI / n; return [Math.cos(a) * r, Math.sin(a) * r]; });

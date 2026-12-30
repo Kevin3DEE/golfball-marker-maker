@@ -87,6 +87,10 @@ export function traceImage(img, o) {
     if (left < n * .01) { fg.fill(1); note = 'Nothing was left after removing the background, so the whole picture is used. Lower the background setting.'; }
   }
   let polys;
+  if (o.shape !== 'follow') {      // the colours have to follow the crop as well as the outline
+    const m = Math.min(w, h), r = o.shape === 'circle' ? m / 2 : m * .16, hx = o.shape === 'circle' ? 0 : w / 2 - r, hy = o.shape === 'circle' ? 0 : h / 2 - r;
+    for (let i = 0; i < n; i++) if (Math.hypot(Math.max(0, Math.abs(i % w + .5 - w / 2) - hx), Math.max(0, Math.abs((i / w | 0) + .5 - h / 2) - hy)) > r) fg[i] = 0;
+  }
   if (o.shape === 'follow') polys = trace(blur(hasAlpha ? Float32Array.from(fg, (_, i) => data[i * 4 + 3] / 255) : fg, w, h, sigma));
   else {
     const cx = w / 2, cy = h / 2, p = [];
@@ -417,7 +421,7 @@ export function makeCore(M) {
 
     for (const l of model ? d.layers.filter(l => l.side === 'back') : d.layers) {
       const a = art[l.id]; if (!a || l.hidden || a.kind === 'none') continue;
-      const back = l.side === 'back', zone = l.clip === false ? grow(plainO, back ? -.3 : -Math.max(.2, e)) : back ? grow(plainO, -Math.max(.6, e)) : F, id = 'L:' + l.id, col = i => l.colors?.[i] || a.regions?.[i]?.color || C.text;
+      const back = l.side === 'back', zone = l.clip === false ? grow(plainO, back ? -.3 : -Math.max(.2, e)) : back ? grow(plainO, -Math.max(.6, e)) : l.type === 'image' && d.rim === 'plain' ? grow(plainO, -d.rimW) : F, id = 'L:' + l.id, col = i => l.colors?.[i] || a.regions?.[i]?.color || C.text;
       if (a.kind === 'solid') {
         if (back) continue;
         const m0 = solidOf(l, a).translate([l.x, l.y, T - (l.sink || 0)]), m = m0.trimByPlane([0, 0, 1], T).intersect(l.clip === false ? ex(CrossSection.square([500, 500], true), -1, 200) : ex(zone, -1, 200));

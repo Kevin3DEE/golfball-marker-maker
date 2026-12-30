@@ -533,11 +533,50 @@ export function makeCore(M) {
     return [{ id: 'holder', name: 'Carrier', color: C.holder, seat: floor + (d.holder === 'clip' ? 3.8 : 0), ...mesh(m) }];
   }
 
+  /* ---------- ball stencil: a shell over part of a golf ball, with the markings cut through it ---------- */
+  const BALL = 21.335;
+  // Bend a flat drawing (mm, measured along the ball) onto the sphere. Lines along x stay parallel; "tall" does the same for lines along y.
+  const onBall = (c, r0, r1, tall) => ex(c, 0, 1).refineToLength(.8).warp(v => {
+    const r = r0 + v[2] * (r1 - r0), a = v[0] / BALL, b = v[1] / BALL, q = tall ? [Math.sin(a), Math.sin(b) * Math.cos(a), Math.cos(b) * Math.cos(a)] : [Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)]; v[0] = q[0] * r; v[1] = q[1] * r; v[2] = q[2] * r;
+  });
+  // The middles of letters like A and O would drop out, so join each one to the outside with a small upright link
+  function linked(c, w) {
+    const out = c.decompose().map(part => {
+      const loops = part.toPolygons(), holes = loops.filter(l => area2(l) < -.35), whole = cs(loops.filter(l => area2(l) > 0 || area2(l) < -.35), 'NonZero'); if (!holes.length) return whole;
+      const b = whole.bounds(), at = []; for (const h of holes) { const xs = h.map(q => q[0]), x = (Math.min(...xs) + Math.max(...xs)) / 2; if (!at.some(a => Math.abs(a - x) < w)) at.push(x); }
+      return whole.subtract(CrossSection.union(at.map(x => CrossSection.square([w, b.max[1] - b.min[1] + 2], true).translate([x, (b.min[1] + b.max[1]) / 2]))));
+    }); return out.length ? CrossSection.union(out) : c;
+  }
+  // art: { text, pic } as flat shapes from the page
+  function stencil(s, art) {
+    const issues = [], say = (text, fix, label, soft) => issues.push({ text, fix, label, soft }), Ri = BALL + s.fit, Ro = Ri + s.thick, zp = BALL - 2 * BALL * s.cover / 100, reach = BALL * Math.acos(Math.max(-1, Math.min(1, zp / BALL))), sq2 = (w, h, x = 0, y = 0) => CrossSection.square([w, h], true).translate([x, y]);
+    const rimR = Math.sqrt(Ro * Ro - (zp > 0 ? zp * zp : 0)) + 1;
+    let shell = Manifold.sphere(Ro, 144).add(Manifold.cylinder(3, rimR, rimR - .6, 144).translate([0, 0, zp])).subtract(Manifold.sphere(Ri, 160)).trimByPlane([0, 0, 1], zp).trimByPlane([0, 0, -1], -(Ri + Math.min(1, s.thick)));
+    const flat = [], zones = [];
+    const place2 = (a, k, x, y, rot) => { let c = cs(a.outline); if (a.unit !== 'mm') { const q = k / Math.max(a.w, a.h); c = c.translate([-a.w / 2, -a.h / 2]).scale([q, q]); } return (rot ? c.rotate(rot) : c).translate([x, y]).simplify(.01); };
+    const add = (a, k, x, y, rot, name) => { if (!a || a.kind !== 'flat') return; const raw = place2(a, k, x, y, rot), b = raw.bounds(), far = Math.max(...raw.toPolygons().flat().map(v => Math.hypot(v[0], v[1]))); if (far > reach - 3.2) say(`${name} runs too close to the edge of the stencil. Make it smaller or move it in.`, null); const c = linked(raw, 1).intersect(circ(reach - 2.6)); flat.push([c, false]); zones.push(sq2(b.max[0] - b.min[0] + 3.2, b.max[1] - b.min[1] + 3.2, (b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2)); };
+    add(art.text, 0, s.textX, s.textY, s.textRot, 'Your text'); add(art.pic, s.picSize, s.picX, s.picY, 0, 'Your picture');
+    if (s.line !== 'none') {
+      const H = (reach - 3.6) * s.lineL / 100, w = s.lineW, g = s.gap, keepOff = c => { for (const z of zones) c = c.subtract(z); return c; }, link = c => s.links && H > 14 ? c.subtract(sq2(1.2, 60, H * .52)).subtract(sq2(1.2, 60, -H * .52)) : c;
+      const rows = { line: [[0, w]], triple: [[0, w], [g, w * .7], [-g, w * .7]], rails: [[g, w], [-g, w]], cross: [[0, w]], arrow: [[0, w]], dots: [] }[s.line] || [];
+      let c = rows.length ? CrossSection.union(rows.map(([y, h]) => sq2(2 * H, h, 0, y))) : none();
+      if (s.line === 'arrow') { const a = Math.max(3.4, w * 3); c = sq2(2 * H - a, w, -a / 2).add(cs([[[H, 0], [H - a, a * .6], [H - a, -a * .6]]], 'NonZero')); }
+      if (s.line === 'dots') { const a = []; for (let x = 0; x <= H; x += w * 2.6) { a.push(circ(w * .8, x)); if (x) a.push(circ(w * .8, -x)); } c = CrossSection.union(a); }
+      c = keepOff(s.line === 'dots' ? c : link(c)); flat.push([c, false]);
+      if (s.line === 'cross') { let v = sq2(w, 2 * H).subtract(sq2(w * 3 + 2.4, w + 2.4)); if (s.links && H > 14) v = v.subtract(sq2(9, 1.2, 0, H * .52)).subtract(sq2(9, 1.2, 0, -H * .52)); flat.push([keepOff(v), true]); }
+    }
+    const cuts = flat.filter(([c]) => !c.isEmpty()); let ink = null;
+    if (cuts.length) { shell = shell.subtract(uni(cuts.map(([c, tall]) => onBall(c, Ri - 2, Ro + 3, tall)))); ink = uni(cuts.map(([c, tall]) => onBall(c, BALL - .5, BALL + .05, tall))); } else say('Add some text, a picture or a line to cut into the stencil.', null, null, true);
+    if (s.notch) for (let k = 0; k < 4; k++) shell = shell.subtract(Manifold.cylinder(12, .9, .9, 4).rotate([0, 90, 0]).translate([Ri - 3, 0, zp]).rotate([0, 0, k * 90]));
+    const bits = shell.decompose().sort((a, b) => b.volume() - a.volume()); if (bits.slice(1).some(b => b.volume() > .4)) say('Part of the stencil is cut off from the rest and would fall out. Turn on the links, shorten the lines or spread things apart.', s.links ? { st: { lineL: Math.max(30, s.lineL - 15) } } : { st: { links: true } }, s.links ? 'Shorten the lines' : 'Turn on links');
+    shell = bits[0]; const b = shell.boundingBox(), parts = [{ id: 'stencil', name: 'Ball stencil', color: s.colour, ...mesh(shell) }]; if (ink) parts.push({ id: 'ink', name: 'Ink', color: s.ink, ...mesh(ink) });
+    const res = { onBall: true, parts, holder: [], dims: [0, 1, 2].map(a => r1(b.max[a] - b.min[a])), issues, magnet: null, pause: 0, T: 3, top: 3, base: { lo: [-24, -24, -BALL], hi: [24, 24, BALL] }, volume: parts[0].volume, hvol: 0 }; sweep([]); return res;
+  }
   // outline picture for the shape buttons
   const icon = d => { const c = outlineOf(d, {}), p = c.toPolygons(); sweep([]); return p; };
   // every colour joined into one watertight solid, for a plain STL
   const fuse = parts => { const m = uni(parts.map(p => { const g = new Mesh({ numProp: 3, vertProperties: p.pos.slice(), triVerts: p.idx.slice() }); g.merge(); return keep(new Manifold(g)); })), r = mesh(m); sweep([]); return r; };
-  return { build, icon, fuse, M, fromMesh(pos) { const r = meshToSolid(pos); sweep([r.solid]); return { kind: 'solid', ...r }; }, drop(a) { try { a?.solid?.delete(); } catch { } } };
+  return { build, stencil, icon, fuse, M, fromMesh(pos) { const r = meshToSolid(pos); sweep([r.solid]); return { kind: 'solid', ...r }; }, drop(a) { try { a?.solid?.delete(); } catch { } } };
 }
 
 /* ---------- files ---------- */

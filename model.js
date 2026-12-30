@@ -5,7 +5,8 @@ export const BASE = {
   pattern: 'none', patSize: 4, patWeight: .5, patAngle: 0, patDepth: .4, patMode: 'inlay', patSeed: 4,
   sight: 'none', sightW: 1.4, sightL: 100, sightGap: 4, sightAngle: 0, sightY: 0, sightH: .6, sightMode: 'inlay', sightUnder: false, sightEdge: false,
   magnet: 'none', magD: 10, magT: 1.5, magFit: .2, stem: 'one', stemD: 3, stemL: 6, loop: false, loopAngle: 90, loopHole: 4,
-  holder: 'none', hold: 'magnet', finish: 'matte', team: '', colors: { base: '#0b5d3b', rim: '#f4f1e6', pattern: '#0f7a4d', sight: '#f4f1e6', spots: '#f4f1e6', text: '#f4f1e6', holder: '#1d2321' }, layers: []
+  holder: 'none', hold: 'magnet', finish: 'matte', team: '',
+  st: { text: 'ABC', font: 'anton', textSize: 8, textX: 0, textY: 0, textRot: 0, icon: 'none', layer: null, picSize: 9, picX: 0, picY: 0, line: 'line', lineW: 1.4, lineL: 85, gap: 3.4, links: true, cover: 50, thick: 1.6, fit: .2, notch: true, colour: '#ff5a1f', ink: '#17191b' }, colors: { base: '#0b5d3b', rim: '#f4f1e6', pattern: '#0f7a4d', sight: '#f4f1e6', spots: '#f4f1e6', text: '#f4f1e6', holder: '#1d2321' }, layers: []
 };
 let n = 0; export const uid = () => Date.now().toString(36) + (n++).toString(36);
 export const LAYER = { side: 'top', x: 0, y: 0, rot: 0, size: 18, mode: 'inlay', h: .6, clip: true };

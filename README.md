@@ -14,8 +14,11 @@ Design a golf ball marker in your browser, turn it round in 3D, and save it read
 - Sight lines for aiming, with a check on the size limit for markers that have them
 - A magnet pocket, glued in or sealed inside, or spikes that push into the green, plus a cord loop
 - A matching key ring, hat clip or divot tool that holds the marker with a magnet or snap-in clips, with holes for spikes
+- A ball stencil that fits over half a golf ball, with initials, icons and sight lines to fill in with a permanent marker
 - Team sets: one design with a different name on each marker
 - Saves 3MF with colours kept, STL, STL per colour, or a picture
+
+![A golf ball with initials and lines on it, next to the stencil that made them](docs/ball-stencil.png)
 
 Uploads and saved designs stay in your browser. Nothing is sent to a server.
 

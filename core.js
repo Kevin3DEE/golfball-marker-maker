@@ -331,7 +331,7 @@ export function makeCore(M) {
   // Photo relief: a height map as a closed block, brightness turned into height
   function photoOf(l, a, T) {
     const N = 170, k = l.size / Math.max(a.w, a.h), nx = Math.max(8, Math.round(N * a.w / Math.max(a.w, a.h))), ny = Math.max(8, Math.round(N * a.h / Math.max(a.w, a.h))), V = [], F = [], g = a.gray, W = a.gw, H = a.gh;
-    for (const top of [1, 0]) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const u = i / (nx - 1), v = j / (ny - 1); let z = 0; if (top) { const q = g[Math.round((1 - v) * (H - 1)) * W + Math.round(u * (W - 1))]; z = .16 + (l.invert ? 1 - q : q) * Math.max(.05, l.h - .16); } V.push((u - .5) * a.w * k, (v - .5) * a.h * k, z); }
+    for (const top of [1, 0]) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const u = i / (nx - 1), v = j / (ny - 1); let z = 0; if (top) { const q = g[Math.round((1 - v) * (H - 1)) * W + Math.round((l.flip ? 1 - u : u) * (W - 1))]; z = .16 + (l.invert ? 1 - q : q) * Math.max(.05, l.h - .16); } V.push((u - .5) * a.w * k, (v - .5) * a.h * k, z); }
     const n = nx * ny, id = (i, j) => j * nx + i;
     for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const A = id(i, j), B = id(i + 1, j), C = id(i + 1, j + 1), D = id(i, j + 1); F.push(A, B, C, A, C, D, A + n, C + n, B + n, A + n, D + n, C + n); }
     const side = (q, p) => F.push(p, p + n, q, q, p + n, q + n);
@@ -424,7 +424,7 @@ export function makeCore(M) {
         if (m.isEmpty()) { say(`${l.name} sits below the surface. Raise it or make it bigger.`, null); continue; }
         cutAll(m); addPart(id, l.name, col(0), m); continue;
       }
-      if (l.mode === 'photo' && a.gray && !back) { const c = cs(a.outline), k = l.size / Math.max(a.w, a.h), z = place(l, c.translate([-a.w / 2, -a.h / 2]).scale([k, k])).intersect(zone); if (z.isEmpty()) continue; const m = photoOf(l, a, T).intersect(ex(z, T - 1, 99)); cutAll(ex(z, T, 99)); addPart(id, l.name, col(0), m); continue; }
+      if (l.mode === 'photo' && a.gray && !back) { const c = cs(a.outline), k = l.size / Math.max(a.w, a.h), z = place(l, c.translate([-a.w / 2, -a.h / 2]).scale([l.flip ? -k : k, k])).intersect(zone); if (z.isEmpty()) continue; const m = photoOf(l, a, T).intersect(ex(z, T - 1, 99)); cutAll(ex(z, T, 99)); addPart(id, l.name, col(0), m); continue; }
       const regs = a.regions, mode = back && !['engrave', 'cut'].includes(l.mode) ? 'inlay' : l.mode; let any = false;
       if (mode === 'engrave' || mode === 'cut') any = put(flatOf(l, a).intersect(zone), id, l.name, col(0), mode, l.h, back);
       else regs.forEach((r, i) => { const c = flatOf(l, a, r.polys).intersect(zone); if (put(c, id + ':' + i, regs.length > 1 ? `${l.name} ${i + 1}` : l.name, col(i), mode === 'stepped' ? 'raised' : mode, mode === 'stepped' ? l.h * (i + 1) : l.h, back)) any = true; });

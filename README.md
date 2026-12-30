@@ -13,7 +13,7 @@ Design a golf ball marker in your browser, turn it round in 3D, and save it read
 - Rims, grip notches, poker chip blocks and surface patterns such as dimples, argyle and mown stripes
 - Sight lines for aiming, with a check on the size limit for markers that have them
 - A magnet pocket, glued in or sealed inside, or spikes that push into the green, plus a cord loop
-- A matching key ring, hat clip or divot tool
+- A matching key ring, hat clip or divot tool that holds the marker with a magnet or snap-in clips, with holes for spikes
 - Team sets: one design with a different name on each marker
 - Saves 3MF with colours kept, STL, STL per colour, or a picture
 

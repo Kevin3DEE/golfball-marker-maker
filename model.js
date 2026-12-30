@@ -5,7 +5,7 @@ export const BASE = {
   pattern: 'none', patSize: 4, patWeight: .5, patAngle: 0, patDepth: .4, patMode: 'inlay', patSeed: 4,
   sight: 'none', sightW: 1.4, sightL: 100, sightGap: 4, sightAngle: 0, sightY: 0, sightH: .6, sightMode: 'inlay', sightUnder: false, sightEdge: false,
   magnet: 'open', magD: 10, magT: 1.5, magFit: .2, stem: 'none', stemD: 3, stemL: 8, loop: false, loopAngle: 90, loopHole: 4,
-  holder: 'none', finish: 'matte', team: '', colors: { base: '#0b5d3b', rim: '#f4f1e6', pattern: '#0f7a4d', sight: '#f4f1e6', spots: '#f4f1e6', text: '#f4f1e6', holder: '#1d2321' }, layers: []
+  holder: 'none', hold: 'magnet', finish: 'matte', team: '', colors: { base: '#0b5d3b', rim: '#f4f1e6', pattern: '#0f7a4d', sight: '#f4f1e6', spots: '#f4f1e6', text: '#f4f1e6', holder: '#1d2321' }, layers: []
 };
 let n = 0; export const uid = () => Date.now().toString(36) + (n++).toString(36);
 export const LAYER = { side: 'top', x: 0, y: 0, rot: 0, size: 18, mode: 'raised', h: .6, clip: true };

@@ -356,10 +356,10 @@ export function makeCore(M) {
     if (d.loop) { const [ux, uy] = spin(1, 0, d.loopAngle), R = d.size; let far = 0; for (const l of O.toPolygons()) for (const [x, y] of l) { const s = x * uy - y * ux; if (Math.abs(s) < R * .06) far = Math.max(far, x * ux + y * uy); } const at = far + d.loopHole / 2 - .4, c = circ(d.loopHole / 2 + 2, ux * at, uy * at), root = circ(d.loopHole / 2 + 2, ux * (at - 3), uy * (at - 3)); O = O.add(CrossSection.hull([c, root])); hole = circ(d.loopHole / 2, ux * at, uy * at); }
 
     const rimSolid = !model && (d.rim === 'plain' || d.rim === 'double'), rimH = rimSolid ? d.rimH : 0, e = d.edgeStyle === 'sharp' ? 0 : d.edge;
-    const bodyEdge = O; let base;
+    let base, pins = []; if (d.stem !== 'none') pins = spikesAt(d, plainO);
     if (model) base = d.loop ? model.add(ex(O.subtract(plainO), 0, Math.min(3, top))) : model;
     else base = bevel(O, T + rimH, e, e * .7, d.edgeStyle === 'round');
-    const lip = d.rim === 'none' ? e + .15 : e * .4 + d.rimW, F = grow(plainO, -lip), addPart = (id, name, color, m) => { if (m && !m.isEmpty() && m.volume() > .01) P.push({ id, name, color, m }); };
+    const shell = base; const lip = d.rim === 'none' ? e + .15 : e * .4 + d.rimW, F = grow(plainO, -lip), addPart = (id, name, color, m) => { if (m && !m.isEmpty() && m.volume() > .01) P.push({ id, name, color, m }); };
     if (rimSolid) {
       const inner = grow(O, -d.rimW); let ring = base.subtract(ex(inner, -1, 99)); const up = ring.trimByPlane([0, 0, 1], T);
       base = base.subtract(ex(inner, T, 99));
@@ -450,8 +450,9 @@ export function makeCore(M) {
       if (room < r + .9) { const fit = Math.floor((room - .9) * 2 - d.magFit); say('The magnet comes too close to the edge of this shape.', fit >= 3 ? { magD: fit } : { magnet: 'none' }, fit >= 3 ? `Use a ${fit} mm magnet` : 'Leave it out'); }
       if (d.layers.some(l => l.side === 'back' && !l.hidden && Math.hypot(l.x, l.y) < r) && d.magnet === 'open') say('The magnet pocket cuts through the art on the back.', { magnet: 'sealed' }, 'Seal it inside');
     }
-    if (d.stem !== 'none') {
-      const n = d.stem === 'one' ? 1 : 3, L = d.stemL, r = d.stemD / 2, at = n === 1 ? [[0, 0]] : polarPts(3, Math.max(4, d.size * .24)), tip = Math.min(L * .6, r * 3.2);
+    if (d.stem !== 'none' && !pins.length) say('This shape is too narrow for spikes that wide.', { stemD: 2 }, 'Use thinner spikes');
+    else if (d.stem !== 'none') {
+      const L = d.stemL, r = d.stemD / 2, at = pins, tip = Math.min(L * .6, r * 3.2);
       const one = Manifold.cylinder(L - tip + .6, r, r, 32).translate([0, 0, -(L - tip)]).add(Manifold.cylinder(tip, .35, r, 32).translate([0, 0, -L])).add(Manifold.cylinder(1, r, r + 1, 32).translate([0, 0, -1]));
       const s = uni(at.map(([x, y]) => one.translate([x, y, 0]))); const b = P.find(p => p.id === 'base'); if (b) b.m = b.m.add(s);
       say('Spikes point down, so print this face down or with supports. A flat top prints best.', null, null, true);
@@ -462,18 +463,56 @@ export function makeCore(M) {
     const dims = [0, 1, 2].map(a => r1(hi[a] - lo[a])), b = P.find(p => p.id === 'base');
     if (P.length && d.layers.some(l => l.mode === 'cut' && !l.hidden)) { const n = uni(P.map(p => p.m)).decompose().filter(m => m.volume() > .3).length; if (n > 1) say('The cut-out leaves loose pieces that will drop out, like the middle of an O.', null, null); }
 
-    const holder = d.holder !== 'none' && !model && d.stem === 'none' ? carrier(d, plainO, T, C) : [];
+    const holder = d.holder !== 'none' && !model ? carrier(d, plainO, T, C, say, d.loop ? grow(O, .3) : null, T + rimH, e, pins, shell) : [];
     const res = { parts, holder, dims, issues, magnet, pause, top, T, base: { lo, hi }, volume: parts.reduce((a, p) => a + p.volume, 0), hvol: holder.reduce((a, p) => a + p.volume, 0) };
     sweep(Object.values(art).map(a => a?.solid).filter(Boolean)); return res;
   }
   const polarPts = (n, r) => Array.from({ length: n }, (_, i) => { const a = Math.PI / 2 + i * 2 * Math.PI / n; return [Math.cos(a) * r, Math.sin(a) * r]; });
 
   /* ---------- something to carry it in: the marker drops into a cup and a second magnet holds it ---------- */
-  function carrier(d, O, T, C) {
-    const slot = grow(O, .25), wall = 1.8, cup = grow(slot, wall), deep = Math.max(1, r1(T * .55)), mag = d.magT + .15, floor = d.magnet === 'none' ? 1.6 : mag + 1, H = floor + deep, b = cup.bounds(), pocket = ex(slot, floor, 99), hole = d.magnet === 'none' ? null : ex(circ(d.magD / 2 + d.magFit / 2), floor - mag, floor + 1);
+  // where the three spikes (or one) go, shared by the marker and its carrier
+  function spikesAt(d, O) {
+    const r = d.stemD / 2, safe = grow(O, -(r + .9)), loops = safe.isEmpty() ? [] : safe.toPolygons();
+    const inside = ([x, y]) => { let s = false; for (const l of loops) for (let i = 0, j = l.length - 1; i < l.length; j = i++) if ((l[i][1] > y) !== (l[j][1] > y) && x < (l[j][0] - l[i][0]) * (y - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) s = !s; return s; };
+    if (d.stem === 'one') { if (inside([0, 0])) return [[0, 0]]; }
+    else for (let q = Math.max(4, d.size * .24); q > r * 2 + 1.2; q *= .88) for (const t of [0, 60, 30]) { const p = polarPts(3, q).map(([x, y]) => spin(x, y, t)); if (p.every(inside)) return p; }
+    if (!loops.length) return [];
+    // an awkward shape: one spike in its roomiest spot, or three spread as far apart as they'll go
+    let c = safe; for (let k = 0; k < 40; k++) { const n = grow(c, -.5); if (n.isEmpty()) break; c = n; } const b = c.decompose()[0].bounds(), mid = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2]; if (d.stem === 'one') return [mid];
+    const pool = walk(safe, .8).map(p => [p[0], p[1]]), out = []; while (out.length < 3) { const from = out.length ? out : [mid]; let best = null, far = -1; for (const p of pool) { const q = Math.min(...from.map(o => Math.hypot(o[0] - p[0], o[1] - p[1]))); if (q > far) { far = q; best = p; } } if (out.length && far < r * 2 + 1) break; out.push(best); } return out;
+  }
+  // magnet carriers need a flat marker with a magnet in it; everything else snaps in
+  const snaps = d => d.hold === 'snap' || d.stem !== 'none' || d.magnet === 'none';
+  // Spots for spring clips: flat or gently curved bits of the edge on the left and right, clear of the loop, neck and thumb notch
+  function clipSpots(slot, size, FW) {
+    const w = walk(slot, .5), n = w.length, best = {}, far = Math.round(FW + 2), near = Math.round(far * .55), turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    w.forEach(([x, y, a], i) => { const bend = Math.max(...[-far, -near, near, far].map(k => turn(w[(i + k + n) % n][2], a))); if (bend > .62 || Math.abs(x) < size * .2) return; const side = (x > 0 ? 'r' : 'l') + (y > 0 ? 't' : 'b'), cost = Math.abs(Math.abs(y) - size * .25) / size + bend * .5 + (Math.abs(Math.sin(a)) > .93 ? 9 : 0); if (cost < 5 && (!best[side] || cost < best[side].cost)) best[side] = { x, y, a, cost }; });
+    const out = Object.values(best).filter((p, i, all) => !all.some((q, j) => j < i && Math.hypot(p.x - q.x, p.y - q.y) < 11)); return out.some(p => p.x > 0) && out.some(p => p.x < 0) ? out : [];
+  }
+  function carrier(d, O, T, C, say, full, rimTop, e, pins, shell) {
+    const snap = snaps(d), slot = grow(O, .25), wall = snap ? 1.6 : 1.8, cup = grow(slot, wall), deep = Math.max(1, r1(T * .55)), mag = d.magT + .15, spiked = d.stem !== 'none', floor = snap ? Math.max(6, spiked ? d.stemL + 1.6 : 0) : mag + 1, H = floor + deep, b = cup.bounds(), pocket = ex(slot, floor, 99), hole = snap ? null : ex(circ(d.magD / 2 + d.magFit / 2), floor - mag, floor + 1);
     // a thumb notch so the marker can be pushed out
     const thumb = ang => { const [ux, uy] = spin(1, 0, ang); let far = 0; for (const l of cup.toPolygons()) for (const [x, y] of l) if (Math.abs(x * uy - y * ux) < d.size * .08) far = Math.max(far, x * ux + y * uy); return ex(circ(Math.min(7, d.size * .22), ux * (far + 1), uy * (far + 1)), floor, 99); };
-    const cut = (m, a) => { m = m.subtract(pocket).subtract(thumb(a)); return hole ? m.subtract(hole) : m; }; let m;
+    // Spring clips: an upright finger with slits beside it and a trench behind it, so it bends along its whole height, and a ramped bump over the marker's edge
+    let clips = [], FW = 7; if (snap) for (FW of [7, 5, 3.6]) if ((clips = clipSpots(slot, d.size, FW)).length) break;
+    const reach = .75, tip = floor + rimTop + .55 - (d.edgeStyle === 'chamfer' ? e : .59 * e), top = tip + reach + .1;
+    if (snap && !clips.length) say('This outline has no smooth sides for the snap clips, so the marker would only rest in the carrier.', { hold: 'magnet', magnet: 'open', stem: 'none' }, 'Use a magnet instead');
+    const put3 = (m, p) => m.rotate([0, 0, p.a * 180 / Math.PI]).translate([p.x, p.y, 0]), box = (x0, x1, y0, y1, z0, z1) => Manifold.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0]);
+    const cut = (m, a) => {
+      m = m.subtract(pocket).subtract(thumb(a)); if (hole) return m.subtract(hole);
+      if (full) m = m.subtract(ex(full, floor, 99));
+      if (spiked) for (const [x, y] of pins) m = m.subtract(Manifold.cylinder(d.stemL + .6, d.stemD / 2 + .3, d.stemD / 2 + .3, 32).translate([x, y, floor - d.stemL - .6])).subtract(Manifold.cylinder(1.3, d.stemD / 2 + .3, d.stemD / 2 + 1.6, 32).translate([x, y, floor - 1.29]));
+      const ring = cup.subtract(slot);
+      for (const p of clips) {
+        const zone = CrossSection.square([7, FW], true).rotate(p.a * 180 / Math.PI).translate([p.x, p.y]);
+        const trench = put3(uni([box(-1.3, 0, -FW / 2 - .8, FW / 2 + .8, 1.6, 99), box(-1.3, 5, FW / 2, FW / 2 + .8, 1.6, 99), box(-1.3, 5, -FW / 2 - .8, -FW / 2, 1.6, 99)]), p);
+        const bump = cs([[[-reach, tip], [.4, tip - reach - .4], [.4, tip + reach + .1], [0, tip + reach + .1]].map(([x, z]) => [x, z])], 'NonZero').extrude(FW - .8).rotate([90, 0, 0]).translate([0, FW / 2 - .4, 0]);
+        m = m.subtract(trench.subtract(ex(zone.intersect(ring), 0, 99))).add(ex(zone.intersect(ring), 1, top)).add(put3(bump, p));
+      }
+      return m.subtract(shell.translate([0, 0, floor + .04]));      // nothing may press on a seated marker
+    };
+    // with three spikes there's room in the middle for a hole, to push the marker out with a tee
+    const poke = m => { const r = Math.min(3.2, ...(spiked ? pins : []).map(p => Math.hypot(...p) - d.stemD / 2 - 1.8)); return snap && r > 1.6 && circ(r + 1).subtract(O).area() < .1 ? m.subtract(ex(circ(r), -1, 99)) : m; }; let m;
     if (d.holder === 'key') {
       const y = b.max[1] + 2.2, tab = CrossSection.hull([circ(5, 0, y), circ(5, 0, y - 8)]);
       m = cut(bevel(filled(cup.add(tab)), H, .5, .5, true), -90).subtract(ex(circ(2.6, 0, y), -1, 99));
@@ -489,6 +528,7 @@ export function makeCore(M) {
       const tines = ex(filled(leg(1)).add(leg(-1)), 0, H).intersect(side);
       m = cut(body, -90).add(tines.subtract(pocket));
     }
+    m = poke(m);
     return [{ id: 'holder', name: 'Carrier', color: C.holder, seat: floor + (d.holder === 'clip' ? 3.8 : 0), ...mesh(m) }];
   }
 
@@ -496,7 +536,7 @@ export function makeCore(M) {
   const icon = d => { const c = outlineOf(d, {}), p = c.toPolygons(); sweep([]); return p; };
   // every colour joined into one watertight solid, for a plain STL
   const fuse = parts => { const m = uni(parts.map(p => { const g = new Mesh({ numProp: 3, vertProperties: p.pos.slice(), triVerts: p.idx.slice() }); g.merge(); return keep(new Manifold(g)); })), r = mesh(m); sweep([]); return r; };
-  return { build, icon, fuse, fromMesh(pos) { const r = meshToSolid(pos); sweep([r.solid]); return { kind: 'solid', ...r }; }, drop(a) { try { a?.solid?.delete(); } catch { } } };
+  return { build, icon, fuse, M, fromMesh(pos) { const r = meshToSolid(pos); sweep([r.solid]); return { kind: 'solid', ...r }; }, drop(a) { try { a?.solid?.delete(); } catch { } } };
 }
 
 /* ---------- files ---------- */

@@ -9,7 +9,7 @@
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%}body{margin:0;color-scheme:dark;background:var(--pine);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;overflow:hidden}
 button,select,input,textarea{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:2px solid var(--sand);outline-offset:2px}
-main{display:grid;grid-template-columns:88px 336px minmax(0,1fr);height:100%}
+main{display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:88px 336px minmax(0,1fr);height:100%}
 h1,h2,h3{margin:0;line-height:1.05}h2{font:700 30px/1 var(--cond)}
 .b{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--turf);font-weight:600;font-size:15px}.b:hover:not(:disabled){background:#17523e}.b[aria-pressed=true]{background:var(--ink);color:var(--pine);border-color:var(--ink)}.b:disabled{opacity:.4;cursor:default}
 .go{background:var(--flag);border-color:var(--flag);color:var(--on);font-weight:700;width:100%;min-height:52px;font-size:17px}.go:hover:not(:disabled){background:#ff6f51}
@@ -25,6 +25,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 </style>
 <nav id="rail" role="tablist" aria-label="Categories"></nav>
 <style>
+#side{display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}#by{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;padding:3px 20px;font-size:14px;font-weight:600;background:var(--pine);border-left:1px solid var(--line);color:var(--sand)}#by a{color:inherit;padding:10px 0;text-decoration:none;white-space:nowrap}#by a:hover{text-decoration:underline;text-underline-offset:4px}
 #panel{background:var(--deep);overflow-y:auto;overscroll-behavior:contain;padding:22px 20px 32px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 #panel>p.lead{margin:6px 0 18px;color:var(--soft);font-size:15px}
 .g{padding:18px 0 0;margin-top:18px;border-top:1px solid var(--line)}.g:first-of-type{border:0;margin-top:0;padding-top:0}.g>h3{font-size:16px;font-weight:700;margin-bottom:10px}
@@ -56,7 +57,8 @@ dl{margin:0;display:grid;grid-template-columns:1fr auto;font-size:15px}dt,dd{mar
 #msg{min-height:1.4em;font-size:15px;margin:10px 0 0}
 @media(max-width:699px){#panel{padding:16px 16px 28px}.pal{grid-template-columns:repeat(12,minmax(0,1fr))}}
 </style>
-<section id="panel" role="tabpanel" aria-label="Options"></section>
+<div id="side"><section id="panel" role="tabpanel" aria-label="Options"></section>
+<footer id="by"><a href="https://kevin3dee.github.io/" target="_blank" rel="noopener">More makers by Kevin3DEE</a><a href="https://makerworld.com/en/@kevin3dee" target="_blank" rel="noopener">MakerWorld</a></footer></div>
 <style>
 #stage{position:relative;overflow:hidden;background:#0d5236}#air,#cv{position:absolute;inset:0;width:100%;height:100%;display:block}#cv{touch-action:none;cursor:grab}#cv.move{cursor:move}
 #shade{position:absolute;left:50%;top:50%;width:min(52vmin,48%);aspect-ratio:1.5;border-radius:50%;transform:translate(-42%,6%);background:radial-gradient(closest-side,#021a10b0,#021a1000);pointer-events:none}

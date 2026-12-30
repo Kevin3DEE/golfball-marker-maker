@@ -361,11 +361,11 @@ export function makeCore(M) {
     else base = bevel(O, T + rimH, e, e * .7, d.edgeStyle === 'round');
     const shell = base; const lip = d.rim === 'none' ? e + .15 : e * .4 + d.rimW, F = grow(plainO, -lip), addPart = (id, name, color, m) => { if (m && !m.isEmpty() && m.volume() > .01) P.push({ id, name, color, m }); };
     if (rimSolid) {
-      const inner = grow(O, -d.rimW); let ring = base.subtract(ex(inner, -1, 99)); const up = ring.trimByPlane([0, 0, 1], T);
+      const inner = grow(O, -d.rimW); let ring = base.subtract(ex(inner, -1, 99)); const up = ring.trimByPlane([0, 0, 1], rimH ? T : T - .6);      // a rim with no height is set into the face as a band of colour
       base = base.subtract(ex(inner, T, 99));
       const whole = d.rimSide, r = whole ? ring : up; base = base.subtract(r); 
       let rr = r;
-      if (d.rim === 'double') { const a = grow(plainO, -d.rimW - d.rimW * .7), b = grow(a, -Math.max(.6, d.rimW * .5)); rr = r.add(ex(a.subtract(b), T, T + rimH * .75)); }
+      if (d.rim === 'double') { const a = grow(plainO, -d.rimW - d.rimW * .7), b = grow(a, -Math.max(.6, d.rimW * .5)); const band = a.subtract(b); if (rimH) rr = r.add(ex(band, T, T + rimH * .75)); else { const q = ex(band, T - .6, T); base = base.subtract(q); rr = r.add(q); } }
       addPart('base', 'Base', C.base, base); addPart('rim', 'Rim', C.rim, rr);
     } else {
       addPart('base', 'Base', C.base, base);
@@ -374,7 +374,7 @@ export function makeCore(M) {
         if (d.rim === 'beads') c = CrossSection.union(walk(mid, w * 1.35).map(([x, y]) => circ(w * .5, x, y)));
         if (d.rim === 'rope') c = CrossSection.union(walk(mid, w * .95).map(([x, y, a]) => CrossSection.square([w * 1.15, w * .52], true).rotate(a * 180 / Math.PI + 38).translate([x, y]))).intersect(grow(plainO, -e - .05));
         if (d.rim === 'ticks') c = CrossSection.union(walk(mid, 0, 60).map(([x, y, a], i) => CrossSection.square([i % 5 ? w * .55 : w, i % 5 ? .5 : .95], true).rotate(a * 180 / Math.PI).translate([x, y])));
-        if (c) put(c, 'rim', 'Rim', C.rim, 'raised', d.rimH);
+        if (c) put(c, 'rim', 'Rim', C.rim, d.rimH ? 'raised' : 'inlay', d.rimH || .6);
       }
     }
     function cutAll(tool) { P = P.map(p => ({ ...p, m: p.m.subtract(tool) })); }
@@ -439,6 +439,7 @@ export function makeCore(M) {
     }
     if (hole) cutAll(ex(hole, -5, 99));
 
+    const hi0 = Math.max(...P.map(p => p.m.isEmpty() ? 0 : p.m.boundingBox().max[2]));
     // underneath
     let magnet = null, pause = 0;
     if (magOn) {
@@ -455,7 +456,7 @@ export function makeCore(M) {
       const L = d.stemL, r = d.stemD / 2, at = pins, tip = Math.min(L * .6, r * 3.2);
       const one = Manifold.cylinder(L - tip + .6, r, r, 32).translate([0, 0, -(L - tip)]).add(Manifold.cylinder(tip, .35, r, 32).translate([0, 0, -L])).add(Manifold.cylinder(1, r, r + 1, 32).translate([0, 0, -1]));
       const s = uni(at.map(([x, y]) => one.translate([x, y, 0]))); const b = P.find(p => p.id === 'base'); if (b) b.m = b.m.add(s);
-      say('Spikes point down, so print this face down or with supports. A flat top prints best.', null, null, true);
+      if (model || hi0 > T + .01) say('With spikes underneath, this prints face down, so the top needs to be flat.', model ? null : { flat: true }, 'Make the top flat', true);
     }
 
     const parts = P.filter(p => p.m && !p.m.isEmpty() && p.m.volume() > .01).map(p => ({ id: p.id, name: p.name, color: p.color, ...mesh(p.m) }));

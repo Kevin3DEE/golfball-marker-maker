@@ -45,3 +45,7 @@ Then open http://localhost:8000. There is no build step. The single-file version
 ## Credits
 
 Built with [three.js](https://threejs.org), [Manifold](https://github.com/elalish/manifold), [fflate](https://github.com/101arrowz/fflate) and fonts from Google Fonts. Their licences are in [THIRD-PARTY.md](THIRD-PARTY.md).
+
+## More makers
+
+See [kevin3dee.github.io](https://kevin3dee.github.io/) for my other apps, and [MakerWorld](https://makerworld.com/en/@kevin3dee) for models that are ready to print.

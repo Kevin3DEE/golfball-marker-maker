@@ -492,8 +492,12 @@ export function makeCore(M) {
   }
   function carrier(d, O, T, C, say, full, rimTop, e, pins, shell) {
     const snap = snaps(d), slot = grow(O, .25), wall = snap ? 1.6 : 1.8, cup = grow(slot, wall), deep = Math.max(1, r1(T * .55)), mag = d.magT + .15, spiked = d.stem !== 'none', floor = snap ? Math.max(6, spiked ? d.stemL + 1.6 : 0) : mag + 1, H = floor + deep, b = cup.bounds(), pocket = ex(slot, floor, 99), hole = snap ? null : ex(circ(d.magD / 2 + d.magFit / 2), floor - mag, floor + 1);
-    // a thumb notch so the marker can be pushed out
-    const thumb = ang => { const [ux, uy] = spin(1, 0, ang); let far = 0; for (const l of cup.toPolygons()) for (const [x, y] of l) if (Math.abs(x * uy - y * ux) < d.size * .08) far = Math.max(far, x * ux + y * uy); return ex(circ(Math.min(7, d.size * .22), ux * (far + 1), uy * (far + 1)), floor, 99); };
+    // an open bite through the edge: the marker hangs over it, so a fingertip can push it up from below
+    const thumb = ang => {
+      const br = Math.min(9, d.size * .27), far = slot.rotate(-ang).intersect(CrossSection.square([400, d.size * .16], true)).bounds().max[0], keep2 = [...(hole ? [[0, 0, d.magD / 2 + d.magFit / 2 + 1.4]] : []), ...(spiked ? pins.map(p => [...p, d.stemD / 2 + 1.7]) : [])];
+      let u = Math.min(6, d.size * .19), at; for (; u > 1; u -= .25) { at = spin(far - u + br, 0, ang); if (keep2.every(([x, y, q]) => Math.hypot(x - at[0], y - at[1]) > q + br)) break; }
+      const path = CrossSection.hull([circ(br, ...at), circ(br + 2, ...spin(far + wall + br + 1, 0, ang))]); return ex(path, -1, 99);
+    };
     // Spring clips: an upright finger with slits beside it and a trench behind it, so it bends along its whole height, and a ramped bump over the marker's edge
     let clips = [], FW = 7; if (snap) for (FW of [7, 5, 3.6]) if ((clips = clipSpots(slot, d.size, FW)).length) break;
     const reach = .75, tip = floor + rimTop + .55 - (d.edgeStyle === 'chamfer' ? e : .59 * e), top = tip + reach + .1;
@@ -527,7 +531,7 @@ export function makeCore(M) {
       const body = bevel(plan, H, .9, .9, true), leg = s => CrossSection.hull([CrossSection.square([4.4, 1], true).translate([s * (neck / 2 - .7), y - 8]), circ(.8, s * (neck / 2 - 1.4), y - 9 - tine)]);
       const side = cs([[[y + 2, 0], [y + 2, H], [y - 9, H], [y - 9 - tine - 2, 1.6], [y - 9 - tine - 2, 0]].map(([a, z]) => [a, z]).reverse()], 'NonZero').extrude(60).rotate([90, 0, 90]).translate([-30, 0, 0]);
       const tines = ex(filled(leg(1)).add(leg(-1)), 0, H).intersect(side);
-      m = cut(body, -90).add(tines.subtract(pocket));
+      m = cut(body, 90).add(tines.subtract(pocket));
     }
     m = poke(m);
     return [{ id: 'holder', name: 'Carrier', color: C.holder, seat: floor + (d.holder === 'clip' ? 3.8 : 0), ...mesh(m) }];

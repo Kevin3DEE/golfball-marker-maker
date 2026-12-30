@@ -349,7 +349,7 @@ export function makeCore(M) {
   /* ---------- the marker ---------- */
   function build(d, art) {
     const issues = [], say = (text, fix, label, soft) => issues.push({ text, fix, label, soft });
-    let P = []; const T = d.thick, C = d.colors, magOn = d.magnet !== 'none' && d.stem === 'none', magT = magOn ? d.magT + (d.magnet === 'sealed' ? .15 : .1) : 0, floor = d.magnet === 'sealed' ? .4 : 0;
+    let P = [], round = false; const T = d.thick, C = d.colors, magOn = d.magnet !== 'none' && d.stem === 'none', magT = magOn ? d.magT + (d.magnet === 'sealed' ? .15 : .1) : 0, floor = d.magnet === 'sealed' ? .4 : 0;
     const modelLayer = d.shape === 'model' ? d.layers.find(l => l.type === 'model' && art[l.id]?.kind === 'solid') : null;
     let O, top = T, model = null;
     if (modelLayer) { const b = solidOf(modelLayer, art[modelLayer.id]).translate([0, 0, -(modelLayer.sink || 0)]).trimByPlane([0, 0, 1], 0); model = b; O = filled(b.project()); top = b.boundingBox().max[2]; }
@@ -363,7 +363,14 @@ export function makeCore(M) {
     let base, pins = []; if (d.stem !== 'none') pins = spikesAt(d, plainO);
     if (model) base = d.loop ? model.add(ex(O.subtract(plainO), 0, Math.min(3, top))) : model;
     else base = bevel(O, T + rimH, e, e * .7, d.edgeStyle === 'round');
-    const shell = base; const lip = d.rim === 'none' ? e + .15 : e * .4 + d.rimW, F = grow(plainO, -lip), addPart = (id, name, color, m) => { if (m && !m.isEmpty() && m.volume() > .01) P.push({ id, name, color, m }); };
+    // A domed top: part of a ball standing on the flat marker. Snap-in carriers need a small ledge for the clips to hold.
+    const domed = d.dome > 0 && !model, ledge = !domed ? 0 : d.rim !== 'none' ? (rimSolid ? d.rimW * (d.rim === 'double' ? 2.4 : 1) : e + d.rimW + .2) : d.holder !== 'none' && snaps(d) ? 1.6 : 0; let ball = null, cap = null;
+    if (domed) {
+      const foot = ledge ? grow(plainO, -ledge) : plainO, R = Math.max(...foot.toPolygons().flat().map(q => Math.hypot(q[0], q[1]))), H = Math.max(.6, R * d.dome / 100), S = (R * R + H * H) / (2 * H), z = T + H - S;
+      ball = { S, z, foot, solid: o => Manifold.sphere(S + o, 160).translate([0, 0, z]), at: (x, y) => z + Math.sqrt(Math.max(0, S * S - x * x - y * y)) }; cap = ex(foot, T - .6, 99).intersect(ball.solid(0)); top = T + H;
+      if (!ledge) base = bevel(O, T + 9, e, e * .7, d.edgeStyle === 'round').trimByPlane([0, 0, -1], -T);
+    }
+    const shell = cap ? base.add(cap) : base; const lip = domed ? ledge + 1 : d.rim === 'none' ? e + .15 : e * .4 + d.rimW, F = grow(plainO, -lip), addPart = (id, name, color, m) => { if (m && !m.isEmpty() && m.volume() > .01) P.push({ id, name, color, m }); };
     if (rimSolid) {
       const inner = grow(O, -d.rimW); let ring = base.subtract(ex(inner, -1, 99)); const up = ring.trimByPlane([0, 0, 1], rimH ? T : T - .6);      // a rim with no height is set into the face as a band of colour
       base = base.subtract(ex(inner, T, 99));
@@ -381,19 +388,32 @@ export function makeCore(M) {
         if (c) put(c, 'rim', 'Rim', C.rim, d.rimH ? 'raised' : 'inlay', d.rimH || .6);
       }
     }
+    if (cap) { const b = P.find(p => p.id === 'base'); if (b) b.m = b.m.add(cap); round = true; }
     function cutAll(tool) { P = P.map(p => ({ ...p, m: p.m.subtract(tool) })); }
     function put(c, id, name, color, mode, h, back) {
       if (c.isEmpty() || c.area() < .02) return false;
       const zt = model ? top : T;
       if (mode === 'cut') { cutAll(ex(c, -20, 99)); return true; }
       if (back) { h = Math.min(h, T - .4); const q = ex(c, 0, h); cutAll(ex(c, -1, h)); if (mode !== 'engrave') addPart(id, name, color, q); return true; }
+      if (cap && ball && round) {      // follow the curve
+        const col = ex(c, T, 99), up = mode === 'raised', q = up ? col.intersect(ball.solid(h)).subtract(ball.solid(0)) : col.intersect(ball.solid(0)).subtract(ball.solid(-h));
+        cutAll(col.subtract(ball.solid(up ? 0 : -h))); if (mode !== 'engrave') addPart(id, name, color, q); return !q.isEmpty();
+      }
       if (mode === 'raised') { cutAll(ex(c, zt, 99)); addPart(id, name, color, ex(c, zt, zt + h)); return true; }
       h = Math.min(h, T - .4); cutAll(ex(c, zt - h, 99)); if (mode !== 'engrave') addPart(id, name, color, ex(c, zt - h, zt)); return true;
     }
 
     if (!model && d.pattern !== 'none' && !F.isEmpty()) {
       const [, label, make] = PATTERNS.find(q => q[0] === d.pattern), R = d.size * .75, g = make(R, d.patSize, d.patWeight, d.patSeed);
-      if (g.dimples) {
+      if (g.dimples && ball) {      // spread evenly over the ball, on a grid of triangles like a real one
+        const r = d.patSize * .46, dep = Math.min(d.patDepth, r * .7), B = (r * r + dep * dep) / (2 * dep), t = (1 + Math.sqrt(5)) / 2, V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]];
+        const n = Math.max(1, Math.round(Math.sqrt(Math.max(1, 4 * Math.PI * ball.S ** 2 / (.866 * d.patSize ** 2) - 2) / 10))), seen = new Map(), tilt = d.patAngle * Math.PI / 180, dist = (a, b) => Math.hypot(...a.map((v, i) => v - b[i])), wall = grow(ball.foot, .05).toPolygons(), inside = (x, y) => { let s = false; for (const l of wall) for (let i = 0, j = l.length - 1; i < l.length; j = i++) if ((l[i][1] > y) !== (l[j][1] > y) && x < (l[j][0] - l[i][0]) * (y - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) s = !s; return s; };
+        for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) for (let c = b + 1; c < 12; c++) if (dist(V[a], V[b]) < 2.1 && dist(V[b], V[c]) < 2.1 && dist(V[a], V[c]) < 2.1) for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+          const k = n - i - j, p = [0, 1, 2].map(q => (V[a][q] * i + V[b][q] * j + V[c][q] * k)), m = Math.hypot(...p), [x0, y0, z0] = p.map(v => v / m), [x, y] = [x0 * Math.cos(tilt) - y0 * Math.sin(tilt), x0 * Math.sin(tilt) + y0 * Math.cos(tilt)]; seen.set([x, y, z0].map(v => v.toFixed(3)).join(), [x, y, z0]);
+        }
+        const shape = Manifold.sphere(B, 40).trimByPlane([0, 0, -1], B - dep * 1.6), far = ball.S + B - dep, tools = [...seen.values()].filter(([x, y, z]) => z * ball.S + ball.z > T + r + .3 && inside(x * ball.S, y * ball.S)).map(([x, y, z]) => shape.rotate([0, Math.acos(Math.max(-1, Math.min(1, z))) * 180 / Math.PI, 0]).rotate([0, 0, Math.atan2(y, x) * 180 / Math.PI]).translate([x * far, y * far, z * far + ball.z]));
+        if (tools.length) cutAll(uni(tools));
+      } else if (g.dimples) {
         const r = d.patSize * .46, dep = Math.min(d.patDepth, r * .7), S = (r * r + dep * dep) / (2 * dep), inside = grow(F, -r * .55), b = inside.isEmpty() ? null : inside, balls = [];
         if (b) { const ball = Manifold.sphere(S, 40), hit = b.toPolygons(), inP = (x, y) => { let s = false; for (const l of hit) for (let i = 0, j = l.length - 1; i < l.length; j = i++) if ((l[i][1] > y) !== (l[j][1] > y) && x < (l[j][0] - l[i][0]) * (y - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) s = !s; return s; }; for (const [x, y] of g.dimples) { const [X, Y] = spin(x, y, d.patAngle); if (inP(X, Y)) balls.push(ball.translate([X, Y, T + S - dep])); } }
         if (balls.length) cutAll(uni(balls));
@@ -421,13 +441,14 @@ export function makeCore(M) {
 
     for (const l of model ? d.layers.filter(l => l.side === 'back') : d.layers) {
       const a = art[l.id]; if (!a || l.hidden || a.kind === 'none') continue;
-      const back = l.side === 'back', zone = l.clip === false ? grow(plainO, back ? -.3 : -Math.max(.2, e)) : back ? grow(plainO, -Math.max(.6, e)) : l.type === 'image' && d.rim === 'plain' ? grow(plainO, -d.rimW) : F, id = 'L:' + l.id, col = i => l.colors?.[i] || a.regions?.[i]?.color || C.text;
+      const back = l.side === 'back', zone = l.clip === false ? grow(plainO, back ? -.3 : -Math.max(.2, e)) : back ? grow(plainO, -Math.max(.6, e)) : l.type === 'image' && d.rim === 'plain' && !domed ? grow(plainO, -d.rimW) : F, id = 'L:' + l.id, col = i => l.colors?.[i] || a.regions?.[i]?.color || C.text;
       if (a.kind === 'solid') {
         if (back) continue;
-        const m0 = solidOf(l, a).translate([l.x, l.y, T - (l.sink || 0)]), m = m0.trimByPlane([0, 0, 1], T).intersect(l.clip === false ? ex(CrossSection.square([500, 500], true), -1, 200) : ex(zone, -1, 200));
+        const m0 = solidOf(l, a).translate([l.x, l.y, (ball ? ball.at(l.x, l.y) : T) - (l.sink || 0)]), m = (ball ? m0.subtract(ball.solid(0)) : m0).trimByPlane([0, 0, 1], T).intersect(l.clip === false ? ex(CrossSection.square([500, 500], true), -1, 200) : ex(zone, -1, 200));
         if (m.isEmpty()) { say(`${l.name} sits below the surface. Raise it or make it bigger.`, null); continue; }
         cutAll(m); addPart(id, l.name, col(0), m); continue;
       }
+      if (l.mode === 'photo' && a.gray && !back && ball) { say('Photo relief needs a flat top. Choose another style for the picture, or flatten the marker.', { dome: 0 }, 'Make the top flat'); continue; }
       if (l.mode === 'photo' && a.gray && !back) { const c = cs(a.outline), k = l.size / Math.max(a.w, a.h), z = place(l, c.translate([-a.w / 2, -a.h / 2]).scale([l.flip ? -k : k, k])).intersect(zone); if (z.isEmpty()) continue; const m = photoOf(l, a, T).intersect(ex(z, T - 1, 99)); cutAll(ex(z, T, 99)); addPart(id, l.name, col(0), m); continue; }
       const regs = a.regions, mode = back && !['engrave', 'cut'].includes(l.mode) ? 'inlay' : l.mode; let any = false;
       if (mode === 'engrave' || mode === 'cut') any = put(flatOf(l, a).intersect(zone), id, l.name, col(0), mode, l.h, back);
@@ -450,7 +471,7 @@ export function makeCore(M) {
       const r = d.magD / 2 + d.magFit / 2, z0 = d.magnet === 'sealed' ? floor : -1, z1 = floor + magT;
       cutAll(ex(circ(r), z0, z1)); magnet = { r: d.magD / 2, t: d.magT, z: floor }; if (d.magnet === 'sealed') pause = r1(Math.ceil(z1 / .2 - .01) * .2);
       const deep = Math.max(0, d.pattern !== 'none' && (d.patMode !== 'raised' || d.pattern === 'dimples') ? d.patDepth : 0, d.sight !== 'none' && d.sightMode !== 'raised' ? d.sightH : 0, ...d.layers.filter(l => !l.hidden && l.side !== 'back' && ['inlay', 'engrave'].includes(l.mode) && l.type !== 'model').map(l => l.h)), need = r1(Math.ceil((z1 + deep + .8) * 5) / 5);
-      if (!model && T < need - .01) say(`The magnet needs a thicker marker: ${need} mm leaves a solid skin over it.`, { thick: need }, `Make it ${need} mm`);
+      if (!model && !ball && T < need - .01) say(`The magnet needs a thicker marker: ${need} mm leaves a solid skin over it.`, { thick: need }, `Make it ${need} mm`);
       let room = 1e9; for (const l of plainO.toPolygons()) for (let i = 0; i < l.length; i++) { const [x, y] = l[i], [X, Y] = l[(i + 1) % l.length], q = (X - x) ** 2 + (Y - y) ** 2, t = q ? Math.max(0, Math.min(1, -(x * (X - x) + y * (Y - y)) / q)) : 0; room = Math.min(room, Math.hypot(x + (X - x) * t, y + (Y - y) * t)); }
       if (room < r + .9) { const fit = Math.floor((room - .9) * 2 - d.magFit); say('The magnet comes too close to the edge of this shape.', fit >= 3 ? { magD: fit } : { magnet: 'none' }, fit >= 3 ? `Use a ${fit} mm magnet` : 'Leave it out'); }
       if (d.layers.some(l => l.side === 'back' && !l.hidden && Math.hypot(l.x, l.y) < r) && d.magnet === 'open') say('The magnet pocket cuts through the art on the back.', { magnet: 'sealed' }, 'Seal it inside');
@@ -460,7 +481,8 @@ export function makeCore(M) {
       const L = d.stemL, r = d.stemD / 2, at = pins, tip = Math.min(L * .6, r * 3.2);
       const one = Manifold.cylinder(L - tip + .6, r, r, 32).translate([0, 0, -(L - tip)]).add(Manifold.cylinder(tip, .35, r, 32).translate([0, 0, -L])).add(Manifold.cylinder(1, r, r + 1, 32).translate([0, 0, -1]));
       const s = uni(at.map(([x, y]) => one.translate([x, y, 0]))); const b = P.find(p => p.id === 'base'); if (b) b.m = b.m.add(s);
-      if (model || hi0 > T + .01) say('With spikes underneath, this prints face down, so the top needs to be flat.', model ? null : { flat: true }, 'Make the top flat', true);
+      if (ball) say('A domed marker prints flat side down, so it can’t have spikes. A magnet works well instead.', { stem: 'none', magnet: 'open' }, 'Use a magnet');
+      else if (model || hi0 > T + .01) say('With spikes underneath, this prints face down, so the top needs to be flat.', model ? null : { flat: true }, 'Make the top flat', true);
     }
 
     const parts = P.filter(p => p.m && !p.m.isEmpty() && p.m.volume() > .01).map(p => ({ id: p.id, name: p.name, color: p.color, ...mesh(p.m) }));
@@ -607,7 +629,9 @@ export function makeCore(M) {
   // outline picture for the shape buttons
   const icon = d => { const c = outlineOf(d, {}), p = c.toPolygons(); sweep([]); return p; };
   // every colour joined into one watertight solid, for a plain STL
-  const fuse = parts => { const m = uni(parts.map(p => { const g = new Mesh({ numProp: 3, vertProperties: p.pos.slice(), triVerts: p.idx.slice() }); g.merge(); return keep(new Manifold(g)); })), r = mesh(m); sweep([]); return r; };
+  const fuse = parts => { const m = uni(parts.map(p => { const g = new Mesh({ numProp: 3, vertProperties: p.pos.slice(), triVerts: p.idx.slice() }); g.merge(); return keep(new Manifold(g)); }));
+    const bits = m.decompose(), real = bits.filter(b => Math.abs(b.volume()) > .005), join = list => { const k = list.map(mesh), pos = new Float32Array(k.reduce((n, q) => n + q.pos.length, 0)), idx = new Uint32Array(k.reduce((n, q) => n + q.idx.length, 0)); let p = 0, i = 0; for (const q of k) { pos.set(q.pos, p); idx.set(q.idx.map(v => v + p / 3), i); p += q.pos.length; i += q.idx.length; } return { pos, idx, volume: m.volume() }; }, r = real.length && real.length < bits.length ? join(real) : mesh(m); sweep([]); return r;      // drop paper-thin leftovers where colours met on a curve
+  };
   return { build, stencil, icon, fuse, M, fromMesh(pos) { const r = meshToSolid(pos); sweep([r.solid]); return { kind: 'solid', ...r }; }, drop(a) { try { a?.solid?.delete(); } catch { } } };
 }
 

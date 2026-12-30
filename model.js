@@ -1,7 +1,7 @@
 // The design document: defaults, ready-made designs and colour schemes.
 export const BASE = {
   v: 1, name: 'My marker', shape: 'circle', size: 32, thick: 3.2, corner: 1, turn: 0, aspect: .7, sides: 6, points: 10, bite: .5, leaves: 4, seed: 3, artGap: 2,
-  edgeStyle: 'round', edge: .6, rim: 'plain', rimW: 1.8, rimH: 0, rimSide: false, grip: false, gripSize: 1.6, spots: 0, spotW: 5, spotD: 3.4,
+  edgeStyle: 'round', edge: .6, rim: 'plain', rimW: 1.8, rimH: 0, rimSide: false, dome: 0, grip: false, gripSize: 1.6, spots: 0, spotW: 5, spotD: 3.4,
   pattern: 'none', patSize: 4, patWeight: .5, patAngle: 0, patDepth: .4, patMode: 'inlay', patSeed: 4,
   sight: 'none', sightW: 1.4, sightL: 100, sightGap: 4, sightAngle: 0, sightY: 0, sightH: .6, sightMode: 'inlay', sightUnder: false, sightEdge: false,
   magnet: 'none', magD: 10, magT: 1.5, magFit: .2, stem: 'one', stemD: 3, stemL: 6, loop: false, loopAngle: 90, loopHole: 4,
@@ -20,6 +20,7 @@ export const PRESETS = [
   ['Poker chip', () => ({ size: 38, colors: c('#1b2a6b', '#1b2a6b', '#24398f', W, W, W), rim: 'plain', rimW: 4.2, rimSide: true, spots: 8, spotW: 5.4, spotD: 4.2, layers: [icon('spade', { size: 17, name: 'Spade' })] })],
   ['Lucky four', () => ({ magD: 8, magT: 2, thick: 3.6, shape: 'clover', size: 36, corner: 1.2, colors: c('#138a43', '#0b5d3b', '#0b5d3b', W, W, W), rim: 'plain', rimW: 1.3, layers: [text('4', { font: 'alfa', size: 6.5, y: 1.6, name: 'Number' })] })],
   ['The dimple', () => ({ colors: c('#f7f7f4', '#f7f7f4', '#dddddd', '#d7262b', K, K), pattern: 'dimples', patSize: 3.6, patDepth: .5, rim: 'none', edge: 1.2, sight: 'triple', sightGap: 3.2, sightW: 1.3, sightH: .6 })],
+  ['Half a ball', () => ({ size: 34, thick: 3, dome: 100, rim: 'none', edge: .5, stem: 'none', magnet: 'open', pattern: 'dimples', patSize: 4.1, patDepth: .5, colors: c('#f7f7f4', '#f7f7f4', '#dddddd', '#d7262b', K, K), layers: [text('BIRDIE', { font: 'anton', size: 4.4, y: 2.6, name: 'Words' }), text('1', { font: 'anton', size: 5.4, y: -4.2, colors: ['#d7262b'], name: 'Number' })] })],
   ['Line it up', () => ({ shape: 'poly', sides: 8, corner: 1.5, size: 36, colors: c('#16191c', '#ff5a1f', '#23282d', '#ff5a1f', W, W), pattern: 'honey', patSize: 3.4, patWeight: .3, rimW: 1.2, sight: 'arrow', sightW: 2, sightL: 86, sightH: .6 })],
   ['Green reader', () => ({ shape: 'green', seed: 3, size: 38, colors: c('#1f8f4e', W, '#0b5d3b', W, W, W), pattern: 'topo', patSize: 4.4, patWeight: .42, rimW: 1.2, layers: [icon('flag', { size: 13, x: 4, y: 3, colors: ['#ffd400'], h: .8, name: 'Pin flag' })] })],
   ['19th hole', () => ({ shape: 'gear', points: 21, size: 36, colors: c('#1d2321', '#e0a100', '#2b3330', W, W, W), rim: 'none', layers: [icon('beer', { size: 16, y: 2.6, colors: ['#e0a100'], name: 'Beer' }), text('19TH HOLE', { bend: 'bottom', size: 3.8, font: 'anton', spacing: .3, name: 'Words' })] })],

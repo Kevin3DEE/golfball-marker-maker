@@ -494,23 +494,44 @@ export function makeCore(M) {
     w.forEach(([x, y, a], i) => { const bend = Math.max(...[-far, -near, near, far].map(k => turn(w[(i + k + n) % n][2], a))); if (bend > .62 || Math.abs(x) < size * .2) return; const side = (x > 0 ? 'r' : 'l') + (y > 0 ? 't' : 'b'), cost = Math.abs(Math.abs(y) - size * .25) / size + bend * .5 + (Math.abs(Math.sin(a)) > .93 ? 9 : 0); if (cost < 5 && (!best[side] || cost < best[side].cost)) best[side] = { x, y, a, cost }; });
     const out = Object.values(best).filter((p, i, all) => !all.some((q, j) => j < i && Math.hypot(p.x - q.x, p.y - q.y) < 11)); return out.some(p => p.x > 0) && out.some(p => p.x < 0) ? out : [];
   }
+  // Flat spring arms for markers without spikes: a stretch of the wall, fixed at one end, that bends sideways. They need no depth, so the base can be thin.
+  function armSpots(slot, size, wall, avoid, down) {      // down: every free end points to -y, which is up on the bed when the carrier prints standing
+    const w = walk(slot, .5), n = w.length, at = k => w[(k % n + n) % n], turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))), strip = (i, j, a, b) => { const s = Math.sign(j - i) || 1, k = []; for (let q = i; s > 0 ? q <= j : q >= j; q += s) k.push(at(q)); return cs([[...k.map(p => [p[0] + Math.cos(p[2]) * a, p[1] + Math.sin(p[2]) * a]), ...k.reverse().map(p => [p[0] + Math.cos(p[2]) * b, p[1] + Math.sin(p[2]) * b])]], 'NonZero'); };
+    const ramp = (i, s) => { const a = at(i), b = at(i + s * 7), o = (p, q) => [p[0] + Math.cos(p[2]) * q, p[1] + Math.sin(p[2]) * q]; return cs([[o(a, -.3), o(a, wall + 1.1), o(b, wall + 1.1)]], 'NonZero'); };      // printed standing, the wall above an arm leans out from the base instead of starting in mid-air
+    for (const len of [12, 10.5, 9, 7.5]) {
+      const L = Math.round(len * 2), best = {};
+      for (let i = 0; i < n; i++) for (const s of [1, -1]) {
+        const a = at(i), b = at(i + s * L), m = at(i + s * L / 2 | 0); if ((down ? a[1] < b[1] + 3 : Math.abs(b[1]) < Math.abs(a[1]) + 2) || Math.abs(m[0]) < size * .2 || a[0] * b[0] < 0 || !down && a[1] * b[1] < -4) continue;
+        let bend = 0, last = a; for (let k = 2; k <= L + 4; k += 2) { const q = at(i + s * k); bend = Math.max(bend, turn(q[2], last[2])); last = q; } if (bend > .22 || turn(a[2], at(i + s * (L + 2))[2]) > 1) continue;
+        const side = (m[0] > 0 ? 'r' : 'l') + ((down ? m[1] : b[1]) > 0 ? 't' : 'b'), cost = Math.abs(Math.abs(m[1]) - size * (down && m[1] > 0 ? .34 : .26)) / size + bend; if (best[side] && cost >= best[side].cost) continue;
+        const room = strip(i - s * 2, i + s * (L + (down ? 7 : 2)), -1, wall + 1); if (!room.intersect(avoid).isEmpty()) continue; best[side] = { i, s, L, cost, room };
+      }
+      const all = Object.values(best); if (all.length === 4 && all.every((p, i) => all.every((q, j) => j <= i || p.room.intersect(q.room).isEmpty()))) return all.map(p => { const e = p.i + p.s * p.L, b = at(e - p.s * 5); return { x: b[0], y: b[1], a: b[2], arm: strip(p.i, e, 0, wall), free: strip(p.i, e + p.s * 2, -.6, .02).add(strip(p.i, e + p.s * 2, wall, wall + 1.1)).add(strip(e, e + p.s * 2, -.6, wall + 1.1)).add(down ? ramp(e + p.s * 2, p.s) : none()) }; });
+    } return [];
+  }
   function carrier(d, O, T, C, say, full, rimTop, e, pins, shell) {
-    const snap = snaps(d), slot = grow(O, .25), wall = snap ? 1.6 : 1.8, cup = grow(slot, wall), deep = Math.max(1, r1(T * .55)), mag = d.magT + .15, spiked = d.stem !== 'none', floor = snap ? Math.max(6, spiked ? d.stemL + 1.6 : 0) : mag + 1, H = floor + deep, b = cup.bounds(), pocket = ex(slot, floor, 99), hole = snap ? null : ex(circ(d.magD / 2 + d.magFit / 2), floor - mag, floor + 1);
+    const snap = snaps(d), slot = grow(O, .25), wall = snap ? 1.6 : 1.8, cup = grow(slot, wall), thumbs = d.holder === 'divot' ? 90 : -90, deep = Math.max(1, r1(T * .55)), mag = d.magT + .15, spiked = d.stem !== 'none', hole2 = snap ? null : circ(d.magD / 2 + d.magFit / 2), b = cup.bounds();
     // an open bite through the edge: the marker hangs over it, so a fingertip can push it up from below
     const thumb = ang => {
-      const br = Math.min(9, d.size * .27), far = slot.rotate(-ang).intersect(CrossSection.square([400, d.size * .16], true)).bounds().max[0], keep2 = [...(hole ? [[0, 0, d.magD / 2 + d.magFit / 2 + 1.4]] : []), ...(spiked ? pins.map(p => [...p, d.stemD / 2 + 1.7]) : [])];
+      const br = Math.min(9, d.size * .27), far = slot.rotate(-ang).intersect(CrossSection.square([400, d.size * .16], true)).bounds().max[0], keep2 = [...(hole2 ? [[0, 0, d.magD / 2 + d.magFit / 2 + 1.4]] : []), ...(spiked ? pins.map(p => [...p, d.stemD / 2 + 1.7]) : [])];
       let u = Math.min(6, d.size * .19), at; for (; u > 1; u -= .25) { at = spin(far - u + br, 0, ang); if (keep2.every(([x, y, q]) => Math.hypot(x - at[0], y - at[1]) > q + br)) break; }
-      const path = CrossSection.hull([circ(br, ...at), circ(br + 2, ...spin(far + wall + br + 1, 0, ang))]); return ex(path, -1, 99);
+      const path = CrossSection.hull([circ(br, ...at), circ(br + 2, ...spin(far + wall + br + 1, 0, ang))]); return path;
     };
+    const bite = thumb(thumbs), arms = snap && !spiked ? armSpots(slot, d.size, wall, full ? bite.add(full.subtract(grow(slot, .3))) : bite, d.holder === 'clip') : [], slim = arms.length > 0;
+    let clips = [], FW = 7; if (snap && !slim) for (FW of [7, 5, 3.6]) if ((clips = clipSpots(slot, d.size, FW)).length) break;
+    const floor = !snap ? mag + 1 : slim || !clips.length && !spiked ? (d.holder === 'divot' ? 3.2 : 2) : Math.max(6, spiked ? d.stemL + 1.6 : 0), H = floor + deep, pocket = ex(slot, floor, 99), hole = hole2 && ex(hole2, floor - mag, floor + 1);
     // Spring clips: an upright finger with slits beside it and a trench behind it, so it bends along its whole height, and a ramped bump over the marker's edge
-    let clips = [], FW = 7; if (snap) for (FW of [7, 5, 3.6]) if ((clips = clipSpots(slot, d.size, FW)).length) break;
     const reach = .75, tip = floor + rimTop + .55 - (d.edgeStyle === 'chamfer' ? e : .59 * e), top = tip + reach + .1;
-    if (snap && !clips.length) say('This outline has no smooth sides for the snap clips, so the marker would only rest in the carrier.', { hold: 'magnet', magnet: 'open', stem: 'none' }, 'Use a magnet instead');
+    if (snap && !slim && !clips.length) say('This outline has no smooth sides for the snap clips, so the marker would only rest in the carrier.', { hold: 'magnet', magnet: 'open', stem: 'none' }, 'Use a magnet instead');
     const put3 = (m, p) => m.rotate([0, 0, p.a * 180 / Math.PI]).translate([p.x, p.y, 0]), box = (x0, x1, y0, y1, z0, z1) => Manifold.cube([x1 - x0, y1 - y0, z1 - z0]).translate([x0, y0, z0]);
-    const cut = (m, a) => {
-      m = m.subtract(pocket).subtract(thumb(a)); if (hole) return m.subtract(hole);
+    const cut = m => {
+      m = m.subtract(pocket).subtract(ex(bite, -1, 99)); if (hole) return m.subtract(hole);
       if (full) m = m.subtract(ex(full, floor, 99));
       if (spiked) for (const [x, y] of pins) m = m.subtract(Manifold.cylinder(d.stemL + .6, d.stemD / 2 + .3, d.stemD / 2 + .3, 32).translate([x, y, floor - d.stemL - .6])).subtract(Manifold.cylinder(1.3, d.stemD / 2 + .3, d.stemD / 2 + 1.6, 32).translate([x, y, floor - 1.29]));
+      for (const p of arms) {
+        const bump = cs([[[-reach, tip], [.4, tip - reach - .4], [.4, tip + reach + .1], [0, tip + reach + .1]]], 'NonZero').extrude(4).rotate([90, 0, 0]).translate([0, 2, 0]);
+        m = m.subtract(ex(p.free, -1, 99)).add(ex(p.arm, 0, top)).add(put3(bump, p));
+      }
       const ring = cup.subtract(slot);
       for (const p of clips) {
         const zone = CrossSection.square([7, FW], true).rotate(p.a * 180 / Math.PI).translate([p.x, p.y]);
@@ -520,14 +541,13 @@ export function makeCore(M) {
       }
       return m.subtract(shell.translate([0, 0, floor + .04]));      // nothing may press on a seated marker
     };
-    // with three spikes there's room in the middle for a hole, to push the marker out with a tee
-    const poke = m => { const r = Math.min(3.2, ...(spiked ? pins : []).map(p => Math.hypot(...p) - d.stemD / 2 - 1.8)); return snap && r > 1.6 && circ(r + 1).subtract(O).area() < .1 ? m.subtract(ex(circ(r), -1, 99)) : m; }; let m;
+    let m;
     if (d.holder === 'key') {
       const y = b.max[1] + 2.2, tab = CrossSection.hull([circ(5, 0, y), circ(5, 0, y - 8)]);
-      m = cut(bevel(filled(cup.add(tab)), H, .5, .5, true), -90).subtract(ex(circ(2.6, 0, y), -1, 99));
+      m = cut(bevel(filled(cup.add(tab)), H, .5, .5, true)).subtract(ex(circ(2.6, 0, y), -1, 99));
     } else if (d.holder === 'clip') {
       const w = Math.min(16, d.size * .5), y0 = b.min[1], y1 = b.max[1] + 1.5, gap = 1.9, t = 1.9, plate = filled(cup.add(CrossSection.square([w + 4, y1 - (y1 - 9)], true).translate([0, y1 - 4.5]))), up = gap + t;
-      const top = cut(ex(plate, 0, H), -90).translate([0, 0, up]), tongue = CrossSection.square([w, y1 - y0 - w / 2], true).translate([0, (y1 + y0 + w / 2) / 2]).add(circ(w / 2, 0, y0 + w / 2));
+      const top = cut(ex(plate, 0, H)).translate([0, 0, up]), tongue = CrossSection.square([w, y1 - y0 - w / 2], true).translate([0, (y1 + y0 + w / 2) / 2]).add(circ(w / 2, 0, y0 + w / 2));
       const bump = Manifold.cylinder(w * .7, .75, .75, 24, true).rotate([0, 90, 0]).translate([0, y0 + w / 2, t]);
       m = top.add(ex(tongue, 0, t)).add(bump).add(ex(CrossSection.square([w + 4, 2.4], true).translate([0, y1 - 1.2]), 0, up + .5)); m = m.subtract(ex(CrossSection.square([200, 50], true).translate([0, y1 + 25]), -1, 99));
     } else {
@@ -535,9 +555,8 @@ export function makeCore(M) {
       const body = bevel(plan, H, .9, .9, true), leg = s => CrossSection.hull([CrossSection.square([4.4, 1], true).translate([s * (neck / 2 - .7), y - 8]), circ(.8, s * (neck / 2 - 1.4), y - 9 - tine)]);
       const side = cs([[[y + 2, 0], [y + 2, H], [y - 9, H], [y - 9 - tine - 2, 1.6], [y - 9 - tine - 2, 0]].map(([a, z]) => [a, z]).reverse()], 'NonZero').extrude(60).rotate([90, 0, 90]).translate([-30, 0, 0]);
       const tines = ex(filled(leg(1)).add(leg(-1)), 0, H).intersect(side);
-      m = cut(body, 90).add(tines.subtract(pocket));
+      m = cut(body).add(tines.subtract(pocket));
     }
-    m = poke(m);
     return [{ id: 'holder', name: 'Carrier', color: C.holder, seat: floor + (d.holder === 'clip' ? 3.8 : 0), ...mesh(m) }];
   }
 
